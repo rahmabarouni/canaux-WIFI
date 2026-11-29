@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Plan Wi-Fi ISIMa : coloriage de graphes</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#eef2f6;--card:#fff;--tx:#17212b;--mut:#566475;--bd:#d3dbe4;--ac:#1f4e79;--ok:#1b7f3b;--bad:#b3261e;color-scheme:light;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12171d;--card:#1b222b;--tx:#e8edf3;--mut:#9aa7b6;--bd:#2c3642;--ac:#8ab8e6;--ok:#58c27a;--bad:#ff8a80;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12171d;--card:#1b222b;--tx:#e8edf3;--mut:#9aa7b6;--bd:#2c3642;--ac:#8ab8e6;--ok:#58c27a;--bad:#ff8a80;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 "IBM Plex Sans",system-ui,sans-serif}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
+header{padding:16px 20px 4px}
+h1{font-size:21px;margin:0;font-weight:600}
+header p{margin:2px 0 0;color:var(--mut)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;padding:12px 20px 24px;max-width:1280px;margin:auto}
+@media (max-width:900px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px}
+.plan{padding:6px}
+svg{width:100%;height:auto;display:block;touch-action:none;border-radius:6px;background:#fff}
+h2{font-size:14px;margin:0 0 8px;font-weight:600;color:var(--ac)}
+.side{display:flex;flex-direction:column;gap:12px}
+button{font:inherit;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:7px;padding:8px 10px;cursor:pointer}
+button:hover{border-color:var(--ac)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+button.main{background:var(--ac);color:#fff;border-color:var(--ac);font-weight:600}
+:root:not([data-theme="light"]) button.main{color:#10202e}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>button{flex:1}
+label{display:flex;align-items:center;gap:8px;margin:5px 0}
+input[type=range]{width:100%}
+.res{min-height:84px;font-size:14px}
+.res b{font-size:17px}.ok{color:var(--ok)}.bad{color:var(--bad)}
+.hint{color:var(--mut);font-size:13px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+</style>
+</head>
+<body>
+<header>
+<h1>Plan Wi-Fi de l'ISIMa : un canal par borne</h1>
+<p>Chaque borne est un sommet, chaque chevauchement une arête, chaque canal une couleur.</p>
+</header>
+<main>
+<section class="card plan"><svg id="svg" viewBox="0 0 900 530" role="img" aria-label="Plan schématique de l'ISIMa avec les bornes Wi-Fi"></svg></section>
+<aside class="side">
+<div class="card"><h2>Résolution</h2>
+<div class="row"><button class="main" id="bg">Glouton</button><button class="main" id="bx">Backtracking</button></div>
+<div class="row" style="margin-top:8px"><button id="bc">Effacer les couleurs</button></div>
+<div class="res" id="res" aria-live="polite" style="margin-top:10px"><span class="hint">Lance le glouton, puis le backtracking, et compare le nombre de canaux.</span></div></div>
+<div class="card"><h2>Arêtes (interférences)</h2>
+<label><input type="radio" name="m" value="fichier" checked> Fichier du projet (13 arêtes)</label>
+<label><input type="radio" name="m" value="rayon"> Calculées par la portée</label>
+<label>Portée <input type="range" id="rg" min="40" max="160" step="5" value="85"><span id="rv">85</span></label>
+<p class="hint" id="ei">13 arêtes</p><p class="hint">Portée : distance jusqu'où une borne se fait entendre. Deux zones qui se chevauchent = interférence. Canal : fréquence radio utilisée par une borne (couleur).</p></div>
+<div class="card"><h2>Affichage</h2>
+<label><input type="checkbox" id="sn" checked> Bornes</label>
+<label><input type="checkbox" id="se" checked> Arêtes</label>
+<label><input type="checkbox" id="sc"> Zones de portée (mode calculé)</label></div>
+<div class="card"><h2>Édition</h2>
+<p class="hint">Clique dans une salle pour ajouter une borne. Glisse une borne pour la déplacer.</p>
+<div class="row"><button id="bd">Supprimer la borne choisie</button><button id="br">Réinitialiser</button></div></div>
+</aside>
+</main>
+<script>
+const NS="http://www.w3.org/2000/svg";
+const COL=["#e63946","#2a9d4a","#1d6fd8","#f4a300","#8e44ad","#16a085"];
+const LAB=["canal 1","canal 6","canal 11","4e couleur (hors 1/6/11)","5e couleur","6e couleur"];
+const P0=[[100,120],[240,110],[370,190],[110,380],[300,360],[540,120],[680,110],[560,400],[770,380]];
+const E0=[[0,1],[1,2],[0,2],[0,3],[1,4],[3,4],[5,6],[5,7],[6,8],[7,8],[4,8],[2,5],[1,6]];
+const ZONES=[[30,50,410,200,"Bloc A, étage"],[460,50,410,200,"Bloc B, étage"],[30,285,410,200,"Bloc A, rez-de-chaussée"],[460,285,410,200,"Bloc B, rez-de-chaussée"]];
+let nodes,mode,col,sel,drag;
+const $=id=>document.getElementById(id), svg=$("svg"), res=$("res");
+function reset(){nodes=P0.map(p=>({x:p[0],y:p[1]}));mode="fichier";col=null;sel=-1;document.querySelector('input[value=fichier]').checked=true;draw();}
+function edges(){const o=[];
+ if(mode==="fichier"){for(const[a,b]of E0)if(a<nodes.length&&b<nodes.length)o.push([a,b]);}
+ else{const R=2*+$("rg").value;for(let i=0;i<nodes.length;i++)for(let j=i+1;j<nodes.length;j++)if(Math.hypot(nodes[i].x-nodes[j].x,nodes[i].y-nodes[j].y)<R)o.push([i,j]);}
+ return o;}
+function adj(){const n=nodes.length,m=Array.from({length:n},()=>Array(n).fill(0));for(const[a,b]of edges())m[a][b]=m[b][a]=1;return m;}
+function greedy(){const A=adj(),n=A.length,c=Array(n).fill(-1);
+ for(let v=0;v<n;v++){const f=new Set();for(let u=0;u<n;u++)if(A[v][u]&&c[u]>=0)f.add(c[u]);let k=0;while(f.has(k))k++;c[v]=k;}return c;}
+function exact(){const A=adj(),n=A.length;let calls=0;
+ for(let K=1;K<=n;K++){const c=Array(n).fill(-1);
+  const solve=(v,m)=>{if(v===n)return true;if(++calls>4e6)throw 0;
+   for(let k=0;k<=Math.min(m+1,K-1);k++){let ok=true;for(let u=0;u<n;u++)if(A[v][u]&&c[u]===k){ok=false;break;}
+    if(ok){c[v]=k;if(solve(v+1,Math.max(k,m)))return true;c[v]=-1;}}return false;};
+  if(solve(0,-1))return{c,K};}
+ return{c:[],K:0};}
+function el(t,a,p){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e;}
+function draw(){svg.replaceChildren();const E=edges();
+ $("ei").textContent=E.length+" arête"+(E.length>1?"s":"")+(mode==="fichier"?" (fichier app_graph.txt)":" (distance < 2 × portée)");
+ ZONES.forEach(([x,y,w,h,t])=>{el("rect",{x,y,width:w,height:h,rx:10,fill:"#f7f9fb",stroke:"#9aa8b8","stroke-width":2},svg);
+  el("line",{x1:x+14,y1:y+h/2,x2:x+w-14,y2:y+h/2,stroke:"#d5dce4","stroke-width":14,"stroke-linecap":"round"},svg);
+  const tx=el("text",{x:x+12,y:y+22,"font-size":14,fill:"#566475","font-family":"IBM Plex Sans,sans-serif"},svg);tx.textContent=t;});
+ if(mode==="rayon"&&$("sc").checked&&$("sn").checked)nodes.forEach((p,i)=>el("circle",{cx:p.x,cy:p.y,r:+$("rg").value,fill:col?COL[col[i]%6]:"#1d6fd8","fill-opacity":.13,stroke:col?COL[col[i]%6]:"#1d6fd8","stroke-opacity":.5,"stroke-dasharray":"5 4"},svg));
+ if($("se").checked&&$("sn").checked)E.forEach(([a,b])=>{const bad=col&&col[a]===col[b];el("line",{x1:nodes[a].x,y1:nodes[a].y,x2:nodes[b].x,y2:nodes[b].y,stroke:bad?"#b3261e":"#44525f","stroke-width":bad?4:2.2},svg);});
+ if($("sn").checked)nodes.forEach((p,i)=>{const g=el("g",{style:"cursor:grab","data-i":i},svg);
+  el("circle",{cx:p.x,cy:p.y,r:i===sel?22:19,fill:col?COL[col[i]%6]:"#fff",stroke:i===sel?"#17212b":"#26323f","stroke-width":i===sel?4:2.5},g);
+  const t=el("text",{x:p.x,y:p.y+5,"text-anchor":"middle","font-size":16,"font-weight":600,fill:col?"#fff":"#17212b","font-family":"IBM Plex Sans,sans-serif","pointer-events":"none"},g);t.textContent=i;});
+ legend();}
+function legend(){if(!col)return;const used=[...new Set(col)].sort((a,b)=>a-b);let x=40;
+ used.forEach(k=>{el("circle",{cx:x,cy:510,r:8,fill:COL[k%6]},svg);const t=el("text",{x:x+14,y:515,"font-size":14,fill:"#17212b","font-family":"IBM Plex Sans,sans-serif"},svg);t.textContent=LAB[k]||"couleur";x+=k===3?250:110;});}
+function show(html){res.innerHTML=html;}
+function nbc(c){return c.length?Math.max(...c)+1:0;}
+function conflicts(c){return edges().filter(([a,b])=>c[a]===c[b]).length;}
+$("bg").onclick=()=>{col=greedy();const k=nbc(col);draw();
+ show(`<b>Glouton : ${k} canaux</b><br>${conflicts(col)===0?'<span class="ok">Coloriage valide (aucune arête monochrome).</span>':''}<br>`+(k>3?'<span class="bad">Il n\'existe que 3 canaux sans recouvrement (1, 6, 11) : cette solution n\'est pas déployable.</span>':'<span class="ok">Les canaux 1, 6 et 11 suffisent.</span>'));};
+$("bx").onclick=()=>{let r;try{r=exact();}catch(e){show('<span class="bad">Trop de bornes pour le backtracking dans le navigateur. Réduis le nombre de bornes.</span>');return;}
+ col=r.c;draw();const f=r.K>1?`<br>K = ${r.K-1} est impossible : l'arbre a été exploré en entier, donc ${r.K} est minimal.`:"";
+ show(`<b>Backtracking : χ(G) = ${r.K} canaux</b>${f}<br>`+(r.K<=3?'<span class="ok">Les canaux 1, 6 et 11 suffisent, sans interférence.</span>':'<span class="bad">Plus de 3 canaux nécessaires : interférence inévitable avec 1, 6 et 11.</span>'));};
+$("bc").onclick=()=>{col=null;draw();show('<span class="hint">Couleurs effacées.</span>');};
+$("br").onclick=()=>{reset();show('<span class="hint">Plan réinitialisé (9 bornes, 13 arêtes).</span>');};
+$("bd").onclick=()=>{if(sel<0){show('<span class="hint">Clique d\'abord sur une borne.</span>');return;}
+ nodes.splice(sel,1);sel=-1;col=null;mode="rayon";document.querySelector('input[value=rayon]').checked=true;draw();};
+document.querySelectorAll('input[name=m]').forEach(r=>r.onchange=()=>{mode=r.value;col=null;draw();});
+["rg","sn","se","sc"].forEach(id=>$(id).oninput=()=>{if(id==="rg")$("rv").textContent=$("rg").value;if(id==="rg"&&mode==="rayon")col=null;draw();});
+function pt(e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse());}
+svg.addEventListener("pointerdown",e=>{const g=e.target.closest("g[data-i]");
+ if(g){drag=+g.dataset.i;sel=drag;svg.setPointerCapture(e.pointerId);draw();return;}
+ const p=pt(e);if(ZONES.some(([x,y,w,h])=>p.x>x&&p.x<x+w&&p.y>y&&p.y<y+h)){nodes.push({x:p.x,y:p.y});sel=nodes.length-1;col=null;mode="rayon";document.querySelector('input[value=rayon]').checked=true;draw();}});
+svg.addEventListener("pointermove",e=>{if(drag==null)return;const p=pt(e);nodes[drag].x=Math.max(20,Math.min(880,p.x));nodes[drag].y=Math.max(20,Math.min(510,p.y));col=null;draw();});
+svg.addEventListener("pointerup",()=>{drag=null;});
+document.addEventListener("keydown",e=>{if((e.key==="Delete"||e.key==="Backspace")&&sel>=0&&!/INPUT/.test(document.activeElement.tagName))$("bd").click();});
+reset();
+</script>
+</body>
+</html>
